@@ -1,0 +1,2 @@
+board.jpg = board picture
+Cards: number then name, such as "001 Fire Dragon.png". Keep the number when renaming.

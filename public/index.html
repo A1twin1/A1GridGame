@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A1 Grid Game</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+  --bg:#e9e4da;--board:#d6cfc0;--slot:#e1dbcd;--ink:#22252b;--muted:#6b6f78;
+  --card:#fbf9f4;--you:#1f6f78;--ai:#a8472f;--line:#b9b19f;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#171a20;--board:#232831;--slot:#1c2028;--ink:#eceae4;--muted:#9096a3;--card:#2d333e;--you:#59c2cc;--ai:#e8866a;--line:#3b4250;color-scheme:dark}
+}
+*,*::before,*::after{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Bricolage Grotesque",system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh;display:flex;justify-content:center}
+main{width:100%;max-width:460px;padding:20px 16px 28px;display:flex;flex-direction:column;gap:16px}
+h1{margin:0;font-size:1.5rem;font-weight:800;letter-spacing:-.02em}
+.status{min-height:2.6em;font-size:1.05rem;font-weight:500;margin:0}
+.score{margin:-8px 0 0;font-size:.9rem;color:var(--muted)}
+[hidden]{display:none!important}
+.hand{display:flex;gap:8px;justify-content:center;min-height:84px}
+.hand-label{font-size:.85rem;color:var(--muted);margin:0 0 6px}
+.card{position:relative;width:58px;height:80px;border-radius:8px;background:var(--card);border:2px solid var(--line);display:grid;place-items:center;font-size:1.3rem;font-weight:800;color:var(--ink);font-family:inherit;padding:0}
+.card .s{position:absolute;font-size:.75rem;font-weight:700;color:var(--muted);line-height:1}
+.card .t{top:4px;left:50%;transform:translateX(-50%)}
+.card .b{bottom:4px;left:50%;transform:translateX(-50%)}
+.card .l{left:5px;top:50%;transform:translateY(-50%)}
+.card .r{right:5px;top:50%;transform:translateY(-50%)}
+.card.you{border-color:var(--you)}
+.card.ai{border-color:var(--ai)}
+.card.back{background:repeating-linear-gradient(45deg,var(--ai) 0 5px,transparent 5px 10px),var(--card);color:transparent;opacity:.85}
+button.card{cursor:pointer;transition:transform .12s}
+button.card:hover:not(:disabled){transform:translateY(-4px)}
+button.card.sel{transform:translateY(-10px);box-shadow:0 0 0 3px var(--you)}
+button.card:disabled{cursor:default;opacity:.55}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.boardwrap{position:relative}
+.board{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:10px;background:var(--board);border-radius:14px}
+.board.has-img{background-size:cover;background-position:center}
+.board.has-img .cell{background:rgba(255,255,255,.2);backdrop-filter:blur(1px)}
+.cell{aspect-ratio:1;border-radius:8px;background:var(--slot);border:2px dashed var(--line);display:grid;place-items:center;padding:0;font-family:inherit;cursor:default}
+.cell.open{cursor:pointer;border-color:var(--you)}
+.cell .card{width:82%;height:88%;font-size:1.8rem}
+.cell .card .s{font-size:1rem}
+.card .nm{position:absolute;top:26%;left:3px;right:3px;font-size:.55rem;font-weight:700;line-height:1.2;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
+.cell .card .nm{font-size:.72rem;top:27%}
+.card.has-img{background-size:cover;background-position:center}
+.card.has-img .ch{display:none}
+.card.has-img .s{color:#fff;background:rgba(0,0,0,.74);box-shadow:0 0 0 1px rgba(255,255,255,.45);border-radius:5px;padding:2px 4px;font-size:.82rem;font-weight:800;min-width:1.2em;text-align:center}
+.cell .card.has-img .s{font-size:1.1rem}
+.card.has-img .nm{color:#fff;background:rgba(0,0,0,.72);border-radius:4px;padding:1px 3px;left:6px;right:6px}
+dialog{border:2px solid var(--line);border-radius:16px;background:var(--bg);color:var(--ink);width:min(92vw,440px);max-height:85vh;padding:16px;font-family:inherit}
+dialog::backdrop{background:rgba(0,0,0,.5)}
+dialog h2{margin:0 0 6px;font-size:1.2rem}
+.cardgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(80px,1fr));gap:12px 8px;justify-items:center;margin:12px 0;max-height:45vh;overflow:auto;padding:12px 4px 4px}
+.card.big{width:80px;height:110px}
+.drawn{position:relative;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center;min-height:207px;margin:14px 0}
+.drawn.pack{min-height:272px}
+/* the deck: a pile of card backs that riffles side to side, then deals the new cards out */
+.cardback{border-radius:8px;border:2px solid var(--line);box-sizing:border-box;
+  background:repeating-linear-gradient(45deg,var(--you) 0 6px,transparent 6px 12px),repeating-linear-gradient(-45deg,var(--you) 0 6px,transparent 6px 12px),var(--card);
+  box-shadow:inset 0 0 0 6px var(--card),0 1px 3px rgba(0,0,0,.35)}
+.pile{--w:150px;--h:207px;position:absolute;left:50%;top:50%;width:var(--w);height:var(--h);margin:calc(var(--h) / -2) 0 0 calc(var(--w) / -2);transition:opacity .3s}
+.drawn.pack .pile{--w:96px;--h:132px}
+.pile .cardback{position:absolute;inset:0;transform:translate(calc(var(--i) * 1px),calc(var(--i) * -1px))}
+.pile.shuffling .cardback{animation:riffle .9s ease-in-out infinite;animation-delay:calc(var(--i) * -.13s)}
+@keyframes riffle{0%,100%{transform:translate(0,0) rotate(0)}30%{transform:translate(-44px,-6px) rotate(-6deg)}70%{transform:translate(44px,4px) rotate(6deg)}}
+.slot{position:relative;perspective:900px}
+.flip{position:relative;transform-style:preserve-3d}
+.flip>.card{backface-visibility:hidden}
+.flip>.cardback{position:absolute;inset:0;backface-visibility:hidden;transform:rotateY(180deg)}
+@media (prefers-reduced-motion:reduce){.pile.shuffling .cardback{animation:none}}
+.drawn .card{width:150px;height:207px;font-size:2.4rem}
+.drawn .card .s{font-size:1.3rem}
+.drawn .card .nm{font-size:1rem}
+/* rarity colors: draw, collection and deck picking only, so board borders still show who holds a card */
+.r-common{--rar:#8a8f98}.r-uncommon{--rar:#2f9e55}.r-rare{--rar:#2f7de1}.r-epic{--rar:#9b4dd6}.r-legendary{--rar:#e08a00}.r-mythic{--rar:#e0344f}
+:is(.cardgrid,.drawn,.pickgrid) .card[class*="r-"]{border:4px solid var(--rar)}
+.slotcard{display:flex;flex-direction:column;align-items:center;gap:4px}
+.slotcard small{font-size:.7rem;font-weight:700;text-transform:capitalize;color:var(--rar)}
+.drawn.pack .card{width:96px;height:132px;font-size:1.6rem}
+.drawn.pack .card .s{font-size:.9rem}
+.drawn.pack .card .nm{font-size:.7rem}
+.account{display:flex;align-items:center;gap:8px;font-weight:700}
+.account img{border-radius:50%}
+.btn.twitch{display:inline-block;padding:6px 12px;border-radius:8px;background:#9146ff;border-color:#9146ff;color:#fff;text-decoration:none}
+.career{margin-top:14px;text-align:center}
+.career h2{margin:0 0 4px}
+.career ul{list-style:none;padding:0;margin:6px 0;max-height:30vh;overflow:auto}
+</style>
+</head>
+<body>
+<main>
+  <h1>A1 Grid Game</h1>
+  <div class="account">
+    <a class="btn sm twitch" id="login" href="/auth/twitch" hidden>Log in with Twitch</a>
+    <img id="avatar" alt="" width="32" height="32" hidden>
+    <span id="who"></span>
+    <button class="btn alt sm" id="logout" hidden>Log out</button>
+  </div>
+  <p class="hand-label" id="drawInfo"></p>
+  <p class="status" id="status" aria-live="polite">Start a game, or join one with a code.</p>
+  <p class="score" id="score"></p>
+
+  <section class="menu" id="menu">
+    <button class="btn" id="createCustom">New game: your own decks</button>
+    <button class="btn" id="createAi">New game: play the CPU (your own deck)</button>
+    <button class="btn" id="createClassicAi">New game: classic vs CPU</button>
+    <button class="btn" id="createClassic">New game: classic (9 random cards)</button>
+    <div class="joinrow">
+      <input id="codeIn" maxlength="6" placeholder="Game code" autocomplete="off" autocapitalize="characters" aria-label="Game code">
+      <button class="btn alt" id="join">Join</button>
+    </div>
+    <p class="hand-label" id="msg"></p>
+    <div class="career">
+      <h2>Career</h2>
+      <p id="careerTotal"></p>
+      <ul id="rivals"></ul>
+    </div>
+  </section>
+
+  <section id="lobby" hidden>
+    <p class="hand-label">Game code</p>
+    <div class="code" id="codeShow"></div>
+    <p class="hand-label">Send this link to your friend:</p>
+    <input class="linkbox" id="linkShow" readonly aria-label="Invite link" style="width:100%">
+    <div class="actions" style="margin-top:12px"><button class="btn" id="copy">Copy link</button><button class="btn alt" id="cancel">Cancel</button></div>
+  </section>
+
+  <section id="pick" hidden>
+    <p class="hand-label" id="pickCount"></p>
+    <div class="pickgrid" id="pickGrid"></div>
+    <div class="actions"><button class="btn" id="lock" disabled>Lock in deck</button></div>
+  </section>
+
+  <div id="play" hidden>
+    <section>
+      <p class="hand-label" id="theirLabel">Friend</p>
+      <div class="hand" id="theirHand"></div>
+    </section>
+    <div class="boardwrap">
+      <div class="board" id="board" aria-label="3 by 3 grid"></div>
+      <div class="result" id="result" aria-hidden="true"></div>
+    </div>
+    <section>
+      <p class="hand-label">Your hand</p>
+      <div class="hand" id="myHand"></div>
+    </section>
+  </div>
+
+  <div class="actions"><button class="btn" id="again" hidden>Back to menu</button></div>
+  <div class="actions">
+    <button class="btn" id="drawBtn">Draw a card</button>
+    <button class="btn alt" id="cardsBtn">My cards</button>
+  </div>
+</main>
+
+<dialog id="drawBox" aria-labelledby="drawTitle">
+  <h2 id="drawTitle">New card</h2>
+  <div class="drawn" id="drawn"></div>
+  <p class="hand-label" id="drawMsg" aria-live="polite"></p>
+  <div class="actions"><button class="btn alt" id="drawAgain">Draw another</button><button class="btn" id="closeDraw">Done</button></div>
+</dialog>
+
+<dialog id="album" aria-labelledby="albumTitle">
+  <h2 id="albumTitle">My cards</h2>
+  <p class="hand-label" id="albumCount"></p>
+  <p class="hand-label">Trade in: tap 5 cards of the same rarity to get 1 card of the next rarity.</p>
+  <div class="cardgrid" id="albumGrid"></div>
+  <div class="actions"><button class="btn alt" id="trade" disabled>Trade in (0/5)</button><button class="btn" id="closeAlbum">Done</button></div>
+</dialog>
+
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  const statusEl = $('status'), scoreEl = $('score'), menuEl = $('menu'), lobbyEl = $('lobby'), pickEl = $('pick'), playEl = $('play');
+  const msgEl = $('msg'), codeIn = $('codeIn'), codeShow = $('codeShow'), linkShow = $('linkShow'), copyBtn = $('copy');
+  const pickGrid = $('pickGrid'), pickCount = $('pickCount'), lockBtn = $('lock');
+  const boardEl = $('board'), myHandEl = $('myHand'), theirHandEl = $('theirHand'), resultEl = $('result'), againBtn = $('again');
+
+  let session = null, es = null, v = null;
+  let picks = [], picking = false, selected = null, lastRev = null, note = '', busy = false;
+  const memory = {};
+
+  const saved = code => { try { return sessionStorage.getItem('gc:' + code); } catch (e) { return memory[code]; } };
+  const save = (code, token) => { try { sessionStorage.setItem('gc:' + code, token); } catch (e) { memory[code] = token; } };
+
+  async function post(path, body){
+    const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || 'Something went wrong.');
+    return j;
+  }
+
+  function showMenu(){
+    if (es) es.close();
+    es = null; session = null; v = null; picks = []; picking = false; selected = null; lastRev = null; note = '';
+    showBoardImage();
+    history.replaceState(null, '', location.pathname);
+    menuEl.hidden = false; lobbyEl.hidden = pickEl.hidden = playEl.hidden = againBtn.hidden = true;
+    resultEl.className = 'result'; scoreEl.textContent = '';
+    statusEl.textContent = 'Start a game, or join one with a code.';
+  }
+
+  function enter(code, token){
+    save(code, token);
+    session = { code, token };
+    history.replaceState(null, '', location.pathname + '?game=' + code);
+    menuEl.hidden = true; msgEl.textContent = '';
+    if (es) es.close();
+    es = new EventSource('/api/events?code=' + code + '&token=' + token);
+    es.onmessage = e => handle(JSON.parse(e.data));
+    es.onerror = () => {
+      if (es && es.readyState === EventSource.CLOSED) { statusEl.textContent = 'This game is no longer available.'; againBtn.hidden = false; }
+      else statusEl.textContent = 'Reconnecting…';
+    };
+  }
+
+  async function create(mode, ai){
+    msgEl.textContent = 'Creating game…';
+    try { const j = await post('/api/create', { mode, ai }); enter(j.code, j.token); }
+    catch (e) { msgEl.textContent = e.message; }
+  }
+
+  async function join(raw){
+    const code = (raw || '').trim().toUpperCase();
+    if (!code) return;
+    msgEl.textContent = 'Joining…';
+    try { const j = await post('/api/join', { code, token: saved(code) }); enter(j.code, j.token); }
+    catch (e) { menuEl.hidden = false; msgEl.textContent = e.message; }
+  }
+
+  let pictures = { board: '', cards: {} };   // set by the game owner on the server
+
+  // Your profile and collection come from the server, tied to your Twitch account.
+  const DECK_LIMITS = { mythic: 1, legendary: 2 };   // must match server.js
+  let user = null, collection = [], draws = 0, started = false, channel = '';
+  const canDraw = () => !!user && (!started || draws > 0);
+  let career = null;
+  function showCareer(){
+    $('careerTotal').textContent = !user || !career ? 'Log in with Twitch to track your wins and losses.'
+      : `Wins ${career.wins} · Losses ${career.losses}`;
+    $('rivals').replaceChildren(...(user && career ? career.rivals : []).map(r => {
+      const li = document.createElement('li');
+      li.textContent = `vs ${r.name}: ${r.wins} won, ${r.losses} lost`;
+      return li;
+    }));
+  }
+  function showAccount(){
+    showCareer();
+    $('login').hidden = !!user;
+    $('logout').hidden = $('avatar').hidden = !user;
+    if (user) $('avatar').src = user.avatar;
+    $('who').textContent = user ? user.name : '';
+    $('cardsBtn').disabled = !user;
+    $('drawBtn').disabled = $('drawAgain').disabled = !canDraw();
+    $('drawBtn').textContent = !user ? 'Draw a card' : !started ? 'Draw your starter cards' : `Draw a card (${draws})`;
+    $('drawInfo').textContent = user && started && channel ? `Earn draws: chat while twitch.tv/${channel} is live (1 an hour), or subscribe or gift subs.` : '';
+  }
+  function readStatus(j){
+    user = j.user; career = j.career || null; draws = j.draws || 0; started = !!j.started; channel = j.channel || '';
+  }
+  // picks up newly earned draws without redrawing the game
+  setInterval(async () => {
+    if (!user || document.hidden) return;
+    try { readStatus(await (await fetch('/api/me')).json()); showAccount(); } catch (e) {}
+  }, 20000);
+  async function loadCards(){
+    try {
+      const j = await (await fetch('/api/me')).json();
+      readStatus(j); collection = j.cards;
+    } catch (e) {}
+    showAccount();
+    if (v) handle(v);
+  }
+
+  function cardEl(c, cls, tag){
+    const el = document.createElement(tag || 'div');
+    const s = c.sides;
+    el.className = 'card ' + cls + (c.rarity ? ' r-' + c.rarity : '');
+    el.innerHTML = `<span class="s t">${s.top}</span><span class="s r">${s.right}</span><span class="s b">${s.bottom}</span><span class="s l">${s.left}</span>`;
+    const n = document.createElement('span'); n.className = 'nm'; n.textContent = c.name; el.appendChild(n);
+    el.title = c.name;
+    const img = (pictures.cards[c.art || c.name] || {}).src;
+    if (img) { el.classList.add('has-img'); el.style.backgroundImage = 'url("' + img + '")'; }
+    return el;
+  }
+  const describe = c => `${c.name}${c.rarity ? ', ' + c.rarity : ''}, top ${c.sides.top}, right ${c.sides.right}, bottom ${c.sides.bottom}, left ${c.sides.left}`;
+
+  function handle(d){
+    v = d;
+    showBoardImage();
+    lobbyEl.hidden = pickEl.hidden = playEl.hidden = againBtn.hidden = true;
+    if (d.phase === 'lobby') {
+      lobbyEl.hidden = false;
+      codeShow.textContent = d.code;
+      linkShow.value = location.origin + location.pathname + '?game=' + d.code;
+      statusEl.textContent = 'Waiting for your friend to join…';
+      scoreEl.textContent = '';
+    } else if (d.phase === 'pick') {
+      if (!picking) { picks = []; picking = true; }
+      pickEl.hidden = false;
+      renderPick();
+      statusEl.textContent = d.mode === 'classic' ? 'Classic game: pick 5 of the 9 cards.'
+        : !user ? 'Own decks game: log in with Twitch to use your cards.'
+        : collection.length < 5 ? 'Own decks game: you need 5 cards. Draw some more.' : 'Own decks game: choose 5 of your cards.';
+    } else if (d.phase === 'wait') {
+      statusEl.textContent = 'Hand locked in. Waiting for your friend to pick…';
+    } else {
+      playEl.hidden = false;
+      renderPlay();
+    }
+  }
+
+  function renderPick(){
+    // classic picks are positions in the shared nine; custom picks are ids from your collection
+    const choices = v.mode === 'classic' ? v.deck.map((c, i) => ({ ...c, id: i })) : collection;
+    picks = picks.filter(id => choices.some(c => c.id === id));
+    const picked = r => choices.filter(c => c.rarity === r && picks.includes(c.id)).length;
+    const full = r => r in DECK_LIMITS && picked(r) >= DECK_LIMITS[r];
+    pickGrid.innerHTML = '';
+    choices.forEach(c => {
+      const on = picks.includes(c.id);
+      const b = cardEl(c, 'you', 'button');
+      b.type = 'button';
+      b.setAttribute('aria-label', 'Card ' + describe(c));
+      b.setAttribute('aria-pressed', on);
+      if (on) b.classList.add('sel');
+      b.disabled = !on && (picks.length >= 5 || full(c.rarity));
+      b.onclick = () => { picks = on ? picks.filter(p => p !== c.id) : [...picks, c.id]; renderPick(); };
+      pickGrid.appendChild(b);
+    });
+    pickCount.textContent = `${picks.length} of 5 cards chosen` +
+      (v.mode === 'classic' ? '' : `. Mythic ${picked('mythic')}/1, legendary ${picked('legendary')}/2`);
+    // limits can leave a big enough collection unable to fill a deck
+    const usable = ['mythic', 'legendary'].reduce((n, r) => n - Math.max(0, choices.filter(c => c.rarity === r).length - DECK_LIMITS[r]), choices.length);
+    if (v.mode !== 'classic' && collection.length >= 5 && usable < 5) pickCount.textContent += '. Draw more cards to fill a legal deck.';
+    lockBtn.disabled = picks.length !== 5;
+  }
+
+  function renderPlay(){
+    const foe = v.vsAi ? 'the CPU' : 'your friend', Foe = v.vsAi ? 'The CPU' : 'Your friend';
+    $('theirLabel').textContent = v.vsAi ? 'CPU' : 'Friend';
+    const fresh = lastRev !== null && v.rev !== lastRev;
+    if (fresh) {
+      const n = v.flipped.length;
+      note = n ? `${v.lastBy === 'you' ? 'You' : Foe} captured ${n} card${n > 1 ? 's' : ''}. ` : '';
+      selected = null;
+    }
+    if (lastRev === null) note = '';
+    lastRev = v.rev;
+    const myTurn = v.turn === 'you' && v.phase === 'play';
+    if (selected !== null && !v.myHand.includes(selected)) selected = null;
+
+    myHandEl.innerHTML = '';
+    v.myHand.forEach(i => {
+      const b = cardEl(v.deck[i], 'you', 'button');
+      b.type = 'button';
+      b.setAttribute('aria-label', 'Card ' + describe(v.deck[i]));
+      b.setAttribute('aria-pressed', selected === i);
+      if (selected === i) b.classList.add('sel');
+      b.disabled = !myTurn;
+      b.onclick = () => { selected = selected === i ? null : i; renderPlay(); };
+      myHandEl.appendChild(b);
+    });
+    theirHandEl.innerHTML = '';
+    for (let k = 0; k < v.theirCount; k++) { const d = document.createElement('div'); d.className = 'card back'; d.textContent = '?'; theirHandEl.appendChild(d); }
+
+    boardEl.innerHTML = '';
+    v.board.forEach((ci, k) => {
+      const cell = document.createElement('button');
+      cell.type = 'button';
+      cell.className = 'cell';
+      if (ci >= 0) {
+        cell.appendChild(cardEl(v.deck[ci], v.owners[k] === 'you' ? 'you' : 'ai'));
+        if (fresh && k === v.last) cell.classList.add('just');
+        if (fresh && v.flipped.includes(k)) cell.classList.add('took');
+        cell.setAttribute('aria-label', `Slot ${k + 1}: ${v.owners[k] === 'you' ? 'your' : foe + '’s'} card ${describe(v.deck[ci])}`);
+        cell.tabIndex = -1;
+      } else {
+        cell.setAttribute('aria-label', `Slot ${k + 1}: empty`);
+        if (myTurn && selected !== null) { cell.classList.add('open'); cell.onclick = () => move(k); }
+        else cell.tabIndex = -1;
+      }
+      boardEl.appendChild(cell);
+    });
+
+    const mine = v.owners.filter(o => o === 'you').length, theirs = v.owners.filter(o => o === 'them').length;
+    scoreEl.textContent = `Cards held: you ${mine}, ${v.vsAi ? 'CPU' : 'friend'} ${theirs}`;
+    if (v.phase === 'over') {
+      const won = mine > theirs;
+      statusEl.textContent = `${note}${won ? 'You win!' : Foe + ' wins.'} Final count: you ${mine}, ${v.vsAi ? 'CPU' : 'friend'} ${theirs}.`;
+      statusEl.textContent += v.h2h ? ` Your record vs ${v.h2h.name}: ${v.h2h.wins} won, ${v.h2h.losses} lost.`
+        : v.vsAi ? ' Games against the CPU don’t change your career record.'
+          : ' No record saved: both players need to be logged in with different Twitch accounts.';
+      resultEl.textContent = won ? 'You Win' : 'You Lose';
+      resultEl.className = 'result show ' + (won ? 'win' : 'lose');
+      againBtn.hidden = false;
+    } else {
+      resultEl.className = 'result';
+      statusEl.textContent = note + (myTurn ? (selected === null ? 'Your turn. Pick a card, then an open slot.' : 'Now pick an open slot.') : 'Waiting for ' + foe + '…');
+    }
+  }
+
+  async function move(cell){
+    if (busy || selected === null) return;
+    busy = true;
+    try { await post('/api/move', { code: session.code, token: session.token, hand: selected, cell }); }
+    catch (e) { statusEl.textContent = e.message; }
+    busy = false;
+  }
+
+  async function lock(){
+    lockBtn.disabled = true;
+    try { await post('/api/picks', { code: session.code, token: session.token, ...(v.mode === 'classic' ? { picks } : { ids: picks }) }); }
+    catch (e) { statusEl.textContent = e.message; lockBtn.disabled = false; }
+  }
+
+  $('createCustom').onclick = () => create('custom');
+  $('createAi').onclick = () => create('custom', true);
+  $('createClassicAi').onclick = () => create('classic', true);
+  $('createClassic').onclick = () => create('classic');
+  $('join').onclick = () => join(codeIn.value);
+  codeIn.onkeydown = e => { if (e.key === 'Enter') join(codeIn.value); };
+  $('cancel').onclick = showMenu;
+  againBtn.onclick = () => { showMenu(); loadCards(); };
+  lockBtn.onclick = lock;
+  copyBtn.onclick = async () => {
+    try { await navigator.clipboard.writeText(linkShow.value); copyBtn.textContent = 'Copied'; }
+    catch (e) { linkShow.select(); copyBtn.textContent = 'Select and copy'; }
+    setTimeout(() => { copyBtn.textContent = 'Copy link'; }, 1800);
+  };
+
+  const drawBox = $('drawBox'), album = $('album');
+  let chosen = [], armed = false;   // cards selected for a trade-in
+  const NEXT = { common: 'uncommon', uncommon: 'rare', rare: 'epic', epic: 'legendary', legendary: 'mythic' };
+  function showTrade(){
+    armed = false;
+    const first = collection.find(c => c.id === chosen[0]);
+    document.querySelectorAll('#albumGrid .card').forEach(el => {
+      const on = chosen.includes(el.dataset.id);
+      el.classList.toggle('sel', on); el.setAttribute('aria-pressed', on);
+      el.disabled = !on && (el.dataset.rarity === 'mythic' || chosen.length >= 5 || (!!first && el.dataset.rarity !== first.rarity));
+    });
+    $('trade').disabled = chosen.length !== 5;
+    $('trade').textContent = chosen.length === 5 ? `Trade for 1 ${NEXT[first.rarity]}` : `Trade in (${chosen.length}/5)`;
+  }
+  $('trade').onclick = async () => {
+    if (!armed) { armed = true; $('trade').textContent = 'Confirm trade'; return; }
+    $('trade').disabled = true;
+    try {
+      const j = await post('/api/cards/trade', { ids: chosen });
+      collection = j.cards; chosen = [];
+      renderAlbum();
+      $('drawTitle').textContent = 'Trading…'; $('drawMsg').textContent = '';
+      startPile(false);
+      album.close(); drawBox.showModal();
+      if (!still()) await sleep(900);
+      $('drawTitle').textContent = 'Trade complete';
+      await dealCards([j.card]);
+      $('drawMsg').textContent = describe(j.card) + '. Added to your cards.';
+      if (v && v.phase === 'pick') handle(v);
+    } catch (e) { showTrade(); $('albumCount').textContent = e.message; }
+  };
+  function renderAlbum(){
+    chosen = chosen.filter(id => collection.some(c => c.id === id));
+    $('albumCount').textContent = collection.length ? `${collection.length} card${collection.length > 1 ? 's' : ''}` : 'You have no cards. Draw one to start.';
+    $('albumGrid').replaceChildren(...[...collection].reverse().map(c => {
+      const el = cardEl(c, 'you big', 'button');
+      el.type = 'button'; el.dataset.id = c.id; el.dataset.rarity = c.rarity;
+      el.setAttribute('aria-label', 'Trade in ' + describe(c));
+      el.onclick = () => { chosen = chosen.includes(c.id) ? chosen.filter(i => i !== c.id) : [...chosen, c.id]; showTrade(); };
+      const box = document.createElement('div'), tag = document.createElement('small');
+      box.className = 'slotcard r-' + c.rarity; tag.textContent = c.rarity;
+      const del = document.createElement('button');
+      del.type = 'button'; del.className = 'btn alt sm'; del.textContent = 'Delete';
+      del.disabled = collection.length <= 5;
+      del.setAttribute('aria-label', 'Delete ' + describe(c));
+      // two taps, so a card is never lost by accident
+      del.onclick = () => {
+        if (del.textContent === 'Delete') {
+          del.textContent = 'Confirm'; del.setAttribute('aria-label', 'Confirm deleting ' + describe(c));
+          setTimeout(() => { del.textContent = 'Delete'; del.setAttribute('aria-label', 'Delete ' + describe(c)); }, 3000);
+          return;
+        }
+        del.disabled = true;
+        post('/api/cards/delete', { id: c.id }).then(j => {
+          collection = j.cards; renderAlbum();
+          if (v && v.phase === 'pick') handle(v);
+        }).catch(e => { del.disabled = false; $('albumCount').textContent = e.message; });
+      };
+      box.append(el, tag, del);
+      return box;
+    }));
+    showTrade();
+  }
+  // Shuffle and deal animation for newly drawn cards.
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const still = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  function startPile(pack){
+    const box = $('drawn');
+    box.classList.toggle('pack', pack);
+    if (still()) return box.replaceChildren();
+    const pile = document.createElement('div');
+    pile.className = 'pile shuffling'; pile.setAttribute('aria-hidden', 'true');
+    for (let i = 0; i < 7; i++) {
+      const b = document.createElement('div');
+      b.className = 'cardback'; b.style.setProperty('--i', i);
+      pile.appendChild(b);
+    }
+    box.replaceChildren(pile);
+  }
+  async function dealCards(cards){
+    const box = $('drawn'), pile = box.querySelector('.pile');
+    const slots = cards.map((c, i) => {
+      const slot = document.createElement('div'), flip = document.createElement('div'), back = document.createElement('div');
+      slot.className = 'slot'; flip.className = 'flip'; back.className = 'cardback'; back.setAttribute('aria-hidden', 'true');
+      slot.style.zIndex = 10 + i;
+      flip.append(cardEl(c, 'you'), back); slot.appendChild(flip);
+      return slot;
+    });
+    box.append(...slots);
+    if (!pile || !slots[0].firstChild.animate) { pile && pile.remove(); return; }
+    pile.classList.remove('shuffling');
+    const from = pile.getBoundingClientRect();
+    const moves = slots.map((slot, i) => {
+      const flip = slot.firstChild, r = flip.getBoundingClientRect();
+      const dx = from.left + from.width / 2 - (r.left + r.width / 2), dy = from.top + from.height / 2 - (r.top + r.height / 2);
+      const s = from.width / r.width;
+      return flip.animate([
+        { transform: `translate(${dx}px,${dy}px) scale(${s}) rotateY(180deg)` },
+        { transform: `translate(${dx * .4}px,${dy * .4 - 36}px) scale(${(s + 1) / 2 + .08}) rotateY(110deg)`, offset: .45 },
+        { transform: 'none' }
+      ], { duration: 850, delay: i * 300, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'backwards' }).finished;
+    });
+    try { await Promise.all(moves); } catch (e) {}
+    pile.remove();
+  }
+
+  async function draw(){
+    const again = $('drawAgain'), m = $('drawMsg');
+    again.disabled = $('drawBtn').disabled = true;
+    m.textContent = 'Drawing…'; $('drawTitle').textContent = 'Shuffling…';
+    startPile(!started);   // the first draw is a pack of 5
+    if (!drawBox.open) drawBox.showModal();
+    const t0 = Date.now();
+    try {
+      const { drawn: cards, cards: all, draws: left } = await post('/api/draw', {});
+      collection = all; draws = left; started = true;
+      const pack = cards.length > 1;
+      if (!still()) await sleep(Math.max(0, 1100 - (Date.now() - t0)));   // shuffle for a moment even when the reply is instant
+      $('drawTitle').textContent = pack ? 'Your starter cards' : 'New card';
+      $('drawn').classList.toggle('pack', pack);
+      await dealCards(cards);
+      m.textContent = pack ? '5 common cards added. You can now make a deck.' : `${describe(cards[0])}. Added to your cards.`;
+      if (v && v.phase === 'pick') handle(v);
+    } catch (e) { $('drawn').replaceChildren(); $('drawTitle').textContent = 'No new card'; m.textContent = e.message; }
+    showAccount();
+  }
+  $('drawBtn').onclick = draw;
+  $('drawAgain').onclick = draw;
+  $('closeDraw').onclick = () => drawBox.close();
+  $('cardsBtn').onclick = async () => { await loadCards(); chosen = []; renderAlbum(); album.showModal(); };
+  $('closeAlbum').onclick = () => album.close();
+  // keep your place in a game while you log in
+  $('login').onclick = () => { $('login').href = '/auth/twitch' + (session ? '?game=' + session.code : ''); };
+  $('logout').onclick = async () => {
+    await fetch('/auth/logout', { method: 'POST' });
+    user = null; collection = []; picks = [];
+    showAccount();
+    if (v) handle(v);
+  };
+
+  function showBoardImage(){
+    boardEl.style.backgroundImage = pictures.board ? 'url("' + pictures.board + '")' : '';
+    boardEl.classList.toggle('has-img', !!pictures.board);
+  }
+  fetch('/api/pictures').then(r => r.json()).then(j => {
+    pictures = j; showBoardImage();
+    if (v) handle(v);
+    if (album.open) renderAlbum();
+  }).catch(() => {});
+
+  const loginResult = new URLSearchParams(location.search).get('login');
+  if (loginResult) msgEl.textContent = loginResult === 'unavailable' ? 'Twitch login isn’t set up yet.' : 'Twitch login didn’t work. Try again.';
+  const setup = new URLSearchParams(location.search).get('setup');
+  if (setup) msgEl.textContent = { ok: 'Channel connected. Chat and subscriptions now earn draws.', notowner: 'Only the channel owner can run setup.' }[setup] || 'Channel setup failed. Check the server log.';
+  showAccount();
+  loadCards();
+
+  const fromLink = new URLSearchParams(location.search).get('game') || location.hash.slice(1);
+  if (fromLink) join(fromLink);
+})();
+</script>
+</body>
+</html>
